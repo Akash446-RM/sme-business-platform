@@ -79,10 +79,16 @@ class Settings(BaseSettings):
     def database_url(self) -> str:
         """SQLAlchemy connection URL for the configured MySQL database."""
         if self.database_url_override:
+            from urllib.parse import parse_qsl, urlencode, urlsplit, urlunsplit
+
             url = self.database_url_override.strip()
             if url.startswith("mysql://"):
                 url = "mysql+pymysql://" + url[len("mysql://") :]
-            return url
+            parts = urlsplit(url)
+            filtered_qs = [
+                (k, v) for k, v in parse_qsl(parts.query) if k.lower() != "ssl-mode"
+            ]
+            return urlunsplit(parts._replace(query=urlencode(filtered_qs)))
         from urllib.parse import quote_plus
 
         password = quote_plus(self.db_password)
@@ -90,6 +96,13 @@ class Settings(BaseSettings):
             f"mysql+pymysql://{self.db_user}:{password}"
             f"@{self.db_host}:{self.db_port}/{self.db_name}?charset=utf8mb4"
         )
+
+    @property
+    def database_connect_args(self) -> dict:
+        """Extra driver arguments (e.g. TLS for Aiven MySQL)."""
+        if "ssl-mode=required" in self.database_url_override.lower():
+            return {"ssl": {"check_hostname": False}}
+        return {}
 
     @property
     def server_url(self) -> str:

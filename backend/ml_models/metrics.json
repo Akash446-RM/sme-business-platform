@@ -1,0 +1,287 @@
+{
+  "trained_at": "2026-08-09T12:41:50.119313",
+  "test_days": 60,
+  "validation_days": 60,
+  "sales_forecast": {
+    "selected_algorithm": "xgboost",
+    "candidates_validation": {
+      "xgboost": {
+        "mae": 5766.6845,
+        "rmse": 8557.433,
+        "mape": 20.55,
+        "smape": 20.96,
+        "r2": -0.0642,
+        "bias": -1923.9835,
+        "n": 60
+      },
+      "ridge": {
+        "mae": 5923.1932,
+        "rmse": 8721.9059,
+        "mape": 20.59,
+        "smape": 21.65,
+        "r2": -0.1055,
+        "bias": -2610.0028,
+        "n": 60
+      }
+    },
+    "test_metrics": {
+      "mae": 3693.5283,
+      "rmse": 4511.9224,
+      "mape": 17.84,
+      "smape": 16.09,
+      "r2": 0.387,
+      "bias": 1492.9661,
+      "n": 60
+    },
+    "baselines_test": {
+      "naive_last_value": {
+        "mae": 5648.1808,
+        "rmse": 7266.9389,
+        "mape": 26.2,
+        "smape": 24.65,
+        "r2": -0.5901,
+        "bias": -214.8262,
+        "n": 60
+      },
+      "seasonal_naive_7d": {
+        "mae": 4963.7442,
+        "rmse": 6095.1143,
+        "mape": 22.59,
+        "smape": 21.94,
+        "r2": -0.1187,
+        "bias": -22.2808,
+        "n": 60
+      },
+      "moving_average_7d": {
+        "mae": 4786.9363,
+        "rmse": 5964.7844,
+        "mape": 22.27,
+        "smape": 20.66,
+        "r2": -0.0713,
+        "bias": -212.8406,
+        "n": 60
+      }
+    },
+    "best_baseline": "moving_average_7d",
+    "improvement_over_best_baseline": {
+      "mae_improvement_percent": 22.84,
+      "rmse_improvement_percent": 24.36
+    },
+    "train_rows": 583,
+    "validation_rows": 60,
+    "test_rows": 60,
+    "train_period": [
+      "2024-09-06",
+      "2026-04-11"
+    ],
+    "test_period": [
+      "2026-06-11",
+      "2026-08-09"
+    ],
+    "feature_count": 38,
+    "top_features": [
+      {
+        "feature": "is_weekend",
+        "importance": 0.13132
+      },
+      {
+        "feature": "day_of_week_sin",
+        "importance": 0.10351
+      },
+      {
+        "feature": "revenue_roll_mean_7",
+        "importance": 0.0724
+      },
+      {
+        "feature": "day_of_week",
+        "importance": 0.07149
+      },
+      {
+        "feature": "transactions_lag_7",
+        "importance": 0.06071
+      },
+      {
+        "feature": "revenue_roll_mean_28",
+        "importance": 0.0566
+      },
+      {
+        "feature": "time_index",
+        "importance": 0.03625
+      },
+      {
+        "feature": "month",
+        "importance": 0.03467
+      },
+      {
+        "feature": "transactions_roll_mean_7",
+        "importance": 0.03439
+      },
+      {
+        "feature": "revenue_roll_max_14",
+        "importance": 0.03022
+      },
+      {
+        "feature": "transactions_roll_max_7",
+        "importance": 0.02736
+      },
+      {
+        "feature": "day_of_week_cos",
+        "importance": 0.02712
+      },
+      {
+        "feature": "transactions_lag_1",
+        "importance": 0.02165
+      },
+      {
+        "feature": "revenue_lag_1",
+        "importance": 0.01898
+      },
+      {
+        "feature": "revenue_roll_std_14",
+        "importance": 0.01828
+      }
+    ]
+  },
+  "demand_forecast": {
+    "selected_algorithm": "xgboost_poisson",
+    "candidates_validation": {
+      "xgboost_poisson": {
+        "mae": 0.6474,
+        "rmse": 1.2618,
+        "mape": 67.48,
+        "smape": 181.23,
+        "r2": 0.3689,
+        "bias": -0.0256,
+        "n": 17698
+      },
+      "hist_gradient_boosting": {
+        "mae": 0.6536,
+        "rmse": 1.2662,
+        "mape": 68.43,
+        "smape": 181.38,
+        "r2": 0.3645,
+        "bias": -0.0172,
+        "n": 17698
+      }
+    },
+    "test_metrics": {
+      "mae": 0.6003,
+      "rmse": 1.2171,
+      "mape": 70.31,
+      "smape": 183.62,
+      "r2": 0.3827,
+      "bias": -0.0548,
+      "n": 17326
+    },
+    "baselines_test": {
+      "naive_last_value": {
+        "mae": 0.6995,
+        "rmse": 1.6663,
+        "mape": 95.46,
+        "smape": 172.26,
+        "r2": -0.1571,
+        "bias": 0.0032,
+        "n": 17326
+      },
+      "seasonal_naive_7d": {
+        "mae": 0.6901,
+        "rmse": 1.6716,
+        "mape": 94.87,
+        "smape": 170.23,
+        "r2": -0.1645,
+        "bias": 0.0077,
+        "n": 17326
+      },
+      "moving_average_7d": {
+        "mae": 0.6234,
+        "rmse": 1.2741,
+        "mape": 73.29,
+        "smape": 176.28,
+        "r2": 0.3236,
+        "bias": 0.0039,
+        "n": 17326
+      }
+    },
+    "best_baseline": "moving_average_7d",
+    "improvement_over_best_baseline": {
+      "mae_improvement_percent": 3.71,
+      "rmse_improvement_percent": 4.47
+    },
+    "train_rows": 167013,
+    "validation_rows": 17698,
+    "test_rows": 17326,
+    "products_modelled": 324,
+    "test_period": [
+      "2026-06-11",
+      "2026-08-09"
+    ],
+    "feature_count": 39,
+    "per_product_mae": {
+      "median": 0.318,
+      "p90": 1.3407,
+      "worst": 4.8759
+    },
+    "top_features": [
+      {
+        "feature": "units_roll_mean_28",
+        "importance": 0.41422
+      },
+      {
+        "feature": "units_roll_mean_14",
+        "importance": 0.29199
+      },
+      {
+        "feature": "units_roll_std_28",
+        "importance": 0.04752
+      },
+      {
+        "feature": "units_roll_mean_7",
+        "importance": 0.03151
+      },
+      {
+        "feature": "day_of_week",
+        "importance": 0.01301
+      },
+      {
+        "feature": "is_weekend",
+        "importance": 0.0128
+      },
+      {
+        "feature": "selling_price",
+        "importance": 0.01077
+      },
+      {
+        "feature": "day_of_week_sin",
+        "importance": 0.00948
+      },
+      {
+        "feature": "units_roll_max_28",
+        "importance": 0.00911
+      },
+      {
+        "feature": "avg_price",
+        "importance": 0.00898
+      },
+      {
+        "feature": "category_code",
+        "importance": 0.00657
+      },
+      {
+        "feature": "category_units_lag_1",
+        "importance": 0.00651
+      },
+      {
+        "feature": "is_month_start",
+        "importance": 0.00609
+      },
+      {
+        "feature": "units_lag_14",
+        "importance": 0.00606
+      },
+      {
+        "feature": "units_roll_max_7",
+        "importance": 0.00592
+      }
+    ]
+  }
+}

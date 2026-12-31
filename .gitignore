@@ -15,9 +15,11 @@ htmlcov/
 .env.*
 !.env.example
 
-# ML artifacts (regenerate with scripts/train_models.py)
+# ML artifacts (keep trained models in backend/ml_models for deployment)
 backend/ml_models/*
 !backend/ml_models/.gitkeep
+!backend/ml_models/*.joblib
+!backend/ml_models/metrics.json
 
 # Node / frontend
 node_modules/
@@ -32,6 +34,7 @@ build/
 *.csv
 *.pkl
 *.joblib
+!backend/ml_models/*.joblib
 
 # Editors / OS
 .vscode/

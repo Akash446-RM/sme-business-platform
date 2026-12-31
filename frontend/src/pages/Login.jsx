@@ -9,22 +9,16 @@ const ROLE_OPTIONS = [
     value: 'owner',
     label: 'Owner',
     description: 'Full access, including managers, employees & login accounts',
-    placeholder: 'owner@smeplatform.com',
-    demo: 'owner@smeplatform.com / Owner@12345',
   },
   {
     value: 'manager',
     label: 'Manager',
     description: 'Manage products, customers, sales, inventory & reports',
-    placeholder: 'manager@smeplatform.com',
-    demo: 'manager@smeplatform.com / Manager@12345',
   },
   {
     value: 'staff',
     label: 'Employee',
     description: 'Record sales and view work-related business data',
-    placeholder: 'staff@smeplatform.com',
-    demo: 'staff@smeplatform.com / Staff@12345',
   },
 ];
 
@@ -102,7 +96,7 @@ export default function Login() {
               className="input"
               value={email}
               onChange={(event) => setEmail(event.target.value)}
-              placeholder={selectedRole.placeholder}
+              placeholder="you@company.com"
               autoComplete="username"
               required
             />
@@ -125,18 +119,6 @@ export default function Login() {
             {busy ? 'Signing in…' : `Sign in as ${selectedRole.label}`}
           </button>
         </form>
-
-        <div className="mt-4 rounded-lg border border-surface-border bg-white p-4">
-          <p className="mb-2 text-xs font-medium text-slate-700">Demo accounts</p>
-          <dl className="space-y-1.5 text-xs text-slate-500">
-            {ROLE_OPTIONS.map((opt) => (
-              <div key={opt.value} className="flex items-center justify-between gap-2">
-                <dt className="font-medium text-slate-600">{opt.label}</dt>
-                <dd className="font-mono text-[11px]">{opt.demo}</dd>
-              </div>
-            ))}
-          </dl>
-        </div>
       </div>
     </div>
   );

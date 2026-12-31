@@ -9,7 +9,6 @@ from typing import Sequence, Union
 
 from alembic import op
 import sqlalchemy as sa
-from sqlalchemy.dialects import mysql
 
 # revision identifiers, used by Alembic.
 revision: str = 'f6fa7e2489ed'
@@ -31,7 +30,7 @@ def upgrade() -> None:
     sa.Column('entity_type', sa.String(length=40), nullable=True),
     sa.Column('entity_id', sa.Integer(), nullable=True),
     sa.Column('dedupe_key', sa.String(length=120), nullable=False),
-    sa.Column('evidence', mysql.JSON(), nullable=True),
+    sa.Column('evidence', sa.JSON(), nullable=True),
     sa.Column('resolved_at', sa.DateTime(), nullable=True),
     sa.Column('created_at', sa.DateTime(), server_default=sa.text('now()'), nullable=False),
     sa.Column('updated_at', sa.DateTime(), server_default=sa.text('now()'), nullable=False),

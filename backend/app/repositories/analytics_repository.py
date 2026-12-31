@@ -1,4 +1,4 @@
-﻿"""Aggregation queries powering analytics, dashboards and reports.
+"""Aggregation queries powering analytics, dashboards and reports.
 
 Everything here is expressed as SQL aggregation so the database does the work.
 No endpoint ever loads a full table into Python to compute a total.
@@ -9,7 +9,7 @@ from __future__ import annotations
 from datetime import date, datetime, timedelta
 from typing import List, Optional, Tuple
 
-from sqlalchemy import Date, cast, func, select
+from sqlalchemy import Date, Integer, cast, func, select
 from sqlalchemy.orm import Session
 
 from app.models.customer import Customer
@@ -85,22 +85,27 @@ class AnalyticsRepository:
         if granularity == "month":
             if dialect == "sqlite":
                 period = func.strftime("%Y-%m", Sale.sale_date)
+            elif dialect == "postgresql":
+                period = func.to_char(Sale.sale_date, "YYYY-MM")
             else:
                 period = func.date_format(Sale.sale_date, "%Y-%m")
         elif granularity == "week":
             if dialect == "sqlite":
                 period = func.strftime("%Y-W%W", Sale.sale_date)
+            elif dialect == "postgresql":
+                period = func.to_char(Sale.sale_date, 'IYYY-"W"IW')
             else:
                 period = func.concat(
                     func.year(Sale.sale_date), "-W", func.lpad(func.week(Sale.sale_date, 3), 2, "0")
                 )
         else:
-            # Group by calendar day as a plain string so both dialects agree.
-            period = (
-                func.strftime("%Y-%m-%d", Sale.sale_date)
-                if dialect == "sqlite"
-                else func.date_format(Sale.sale_date, "%Y-%m-%d")
-            )
+            # Group by calendar day as a plain string across all dialects.
+            if dialect == "sqlite":
+                period = func.strftime("%Y-%m-%d", Sale.sale_date)
+            elif dialect == "postgresql":
+                period = func.to_char(Sale.sale_date, "YYYY-MM-DD")
+            else:
+                period = func.date_format(Sale.sale_date, "%Y-%m-%d")
 
         units_subquery = (
             select(
@@ -304,11 +309,12 @@ class AnalyticsRepository:
     def hourly_pattern(self, date_from: date, date_to: date) -> List[tuple]:
         start, end = range_bounds(date_from, date_to)
         dialect = self.db.bind.dialect.name if self.db.bind else "mysql"
-        hour = (
-            func.cast(func.strftime("%H", Sale.sale_date), func.INTEGER().type)
-            if dialect == "sqlite"
-            else func.hour(Sale.sale_date)
-        )
+        if dialect == "sqlite":
+            hour = func.cast(func.strftime("%H", Sale.sale_date), Integer())
+        elif dialect == "postgresql":
+            hour = func.cast(func.extract("hour", Sale.sale_date), Integer())
+        else:
+            hour = func.hour(Sale.sale_date)
         return list(
             self.db.execute(
                 select(
@@ -325,18 +331,22 @@ class AnalyticsRepository:
     def weekday_pattern(self, date_from: date, date_to: date) -> List[tuple]:
         start, end = range_bounds(date_from, date_to)
         dialect = self.db.bind.dialect.name if self.db.bind else "mysql"
-        # Normalise to 0 = Monday for both dialects.
-        weekday = (
-            func.strftime("%w", Sale.sale_date)
-            if dialect == "sqlite"
-            else func.weekday(Sale.sale_date)
-        )
+        # Normalise to 0 = Monday .. 6 = Sunday across dialects.
+        if dialect == "sqlite":
+            weekday = func.strftime("%w", Sale.sale_date)
+            distinct_day = func.substr(Sale.sale_date, 1, 10)
+        elif dialect == "postgresql":
+            weekday = func.cast(func.extract("isodow", Sale.sale_date), Integer()) - 1
+            distinct_day = cast(Sale.sale_date, Date)
+        else:
+            weekday = func.weekday(Sale.sale_date)
+            distinct_day = func.substr(Sale.sale_date, 1, 10)
         rows = self.db.execute(
             select(
                 weekday.label("weekday"),
                 func.count(Sale.id),
                 func.coalesce(func.sum(Sale.total_amount), 0),
-                func.count(func.distinct(func.substr(Sale.sale_date, 1, 10))),
+                func.count(func.distinct(distinct_day)),
             )
             .where(Sale.sale_date >= start, Sale.sale_date < end)
             .group_by(weekday)

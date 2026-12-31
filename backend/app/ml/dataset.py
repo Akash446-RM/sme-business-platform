@@ -30,10 +30,12 @@ MIN_PRODUCT_ACTIVE_DAYS = 20
 
 
 def _day_expression(db: Session):
-    """Calendar day as a YYYY-MM-DD string, valid on MySQL and SQLite."""
+    """Calendar day as a YYYY-MM-DD string, valid on MySQL, PostgreSQL and SQLite."""
     dialect = db.bind.dialect.name if db.bind else "mysql"
     if dialect == "sqlite":
         return func.strftime("%Y-%m-%d", Sale.sale_date)
+    if dialect == "postgresql":
+        return func.to_char(Sale.sale_date, "YYYY-MM-DD")
     return func.date_format(Sale.sale_date, "%Y-%m-%d")
 
 

@@ -77,17 +77,28 @@ class Settings(BaseSettings):
 
     @property
     def database_url(self) -> str:
-        """SQLAlchemy connection URL for the configured MySQL database."""
+        """SQLAlchemy connection URL for the configured MySQL or PostgreSQL database."""
         if self.database_url_override:
             from urllib.parse import parse_qsl, urlencode, urlsplit, urlunsplit
 
             url = self.database_url_override.strip()
             if url.startswith("mysql://"):
                 url = "mysql+pymysql://" + url[len("mysql://") :]
+            elif url.startswith("postgres://"):
+                url = "postgresql+psycopg2://" + url[len("postgres://") :]
+            elif url.startswith("postgresql://"):
+                url = "postgresql+psycopg2://" + url[len("postgresql://") :]
+
             parts = urlsplit(url)
-            filtered_qs = [
-                (k, v) for k, v in parse_qsl(parts.query) if k.lower() != "ssl-mode"
-            ]
+            is_mysql = parts.scheme.startswith("mysql")
+            filtered_qs = []
+            for k, v in parse_qsl(parts.query):
+                if is_mysql and k.lower() == "ssl-mode":
+                    continue
+                if not is_mysql and k.lower() == "ssl-mode":
+                    filtered_qs.append(("sslmode", "require" if v.lower() == "required" else v.lower()))
+                    continue
+                filtered_qs.append((k, v))
             return urlunsplit(parts._replace(query=urlencode(filtered_qs)))
         from urllib.parse import quote_plus
 
@@ -100,7 +111,8 @@ class Settings(BaseSettings):
     @property
     def database_connect_args(self) -> dict:
         """Extra driver arguments (e.g. TLS for Aiven MySQL)."""
-        if "ssl-mode=required" in self.database_url_override.lower():
+        url = self.database_url_override.lower()
+        if "mysql" in url and "ssl-mode=required" in url:
             return {"ssl": {"check_hostname": False}}
         return {}
 

@@ -7,7 +7,15 @@ from typing import Annotated, List
 from fastapi import APIRouter, Depends, status
 from fastapi.security import OAuth2PasswordRequestForm
 
-from app.core.deps import CurrentUser, DbSession, require_manager, require_owner
+from app.core.deps import (
+    CurrentUser,
+    DbSession,
+    get_current_user,
+    oauth2_scheme,
+    require_owner,
+)
+from app.core.exceptions import AuthorizationError
+from app.models.enums import UserRole
 from app.models.user import User
 from app.schemas.auth import (
     PasswordChange,
@@ -27,17 +35,33 @@ router = APIRouter(prefix="/auth", tags=["authentication"])
     "/register",
     response_model=UserRead,
     status_code=status.HTTP_201_CREATED,
-    summary="Register an account (first account becomes the owner)",
+    summary="Register an account (first account becomes owner; owner-only thereafter)",
 )
-def register(payload: UserCreate, db: DbSession) -> UserRead:
+def register(
+    payload: UserCreate,
+    db: DbSession,
+    token: Annotated[str | None, Depends(oauth2_scheme)] = None,
+) -> UserRead:
     service = AuthService(db)
+    if service.count_users() > 0:
+        acting_user = get_current_user(db=db, token=token)
+        if acting_user.role != UserRole.OWNER:
+            raise AuthorizationError(
+                "Only the business owner can register new accounts."
+            )
     user = service.register(payload)
-    return UserRead.model_validate(user)
+    return AuthService.to_read(user)
 
 
-@router.post("/login", response_model=Token, summary="Login with email and password")
+@router.post(
+    "/login",
+    response_model=Token,
+    summary="Login with email, password and optional role check",
+)
 def login(payload: UserLogin, db: DbSession) -> Token:
-    return AuthService(db).login(payload.email, payload.password)
+    return AuthService(db).login(
+        payload.email, payload.password, expected_role=payload.role
+    )
 
 
 @router.post(
@@ -53,8 +77,8 @@ def login_oauth2(
 
 
 @router.get("/me", response_model=UserRead, summary="Current authenticated user")
-def read_me(current_user: CurrentUser) -> UserRead:
-    return UserRead.model_validate(current_user)
+def read_me(db: DbSession, current_user: CurrentUser) -> UserRead:
+    return AuthService.to_read(AuthService(db).get_by_id(current_user.id))
 
 
 @router.post("/change-password", response_model=Message, summary="Change own password")
@@ -70,11 +94,11 @@ def change_password(
 @router.get(
     "/users",
     response_model=List[UserRead],
-    dependencies=[Depends(require_manager)],
-    summary="List platform users",
+    dependencies=[Depends(require_owner)],
+    summary="List platform users (owner only)",
 )
 def list_users(db: DbSession) -> List[UserRead]:
-    return [UserRead.model_validate(user) for user in AuthService(db).list_users()]
+    return [AuthService.to_read(user) for user in AuthService(db).list_users()]
 
 
 @router.post(
@@ -88,7 +112,7 @@ def create_user(
     db: DbSession,
     _: Annotated[User, Depends(require_owner)],
 ) -> UserRead:
-    return UserRead.model_validate(AuthService(db).register(payload, allow_owner=True))
+    return AuthService.to_read(AuthService(db).register(payload, allow_owner=True))
 
 
 @router.patch(
@@ -102,7 +126,7 @@ def update_user(
     db: DbSession,
     _: Annotated[User, Depends(require_owner)],
 ) -> UserRead:
-    return UserRead.model_validate(AuthService(db).update_user(user_id, payload))
+    return AuthService.to_read(AuthService(db).update_user(user_id, payload))
 
 
 @router.delete(
@@ -115,4 +139,4 @@ def deactivate_user(
     db: DbSession,
     current_user: Annotated[User, Depends(require_owner)],
 ) -> UserRead:
-    return UserRead.model_validate(AuthService(db).deactivate(user_id, current_user))
+    return AuthService.to_read(AuthService(db).deactivate(user_id, current_user))

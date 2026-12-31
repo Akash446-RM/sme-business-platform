@@ -55,7 +55,7 @@ class SaleRepository(BaseRepository[Sale]):
             statement = statement.where(Sale.bill_no.ilike(f"%{search.strip()}%"))
         if customer_id:
             statement = statement.where(Sale.customer_id == customer_id)
-        if employee_id:
+        if employee_id is not None:
             statement = statement.where(Sale.employee_id == employee_id)
         if date_from:
             statement = statement.where(Sale.sale_date >= datetime.combine(date_from, datetime.min.time()))
@@ -110,10 +110,13 @@ class SaleRepository(BaseRepository[Sale]):
             row[0]: (row[1], row[2], item_counts.get(row[0], 0)) for row in rows
         }
 
-    def recent(self, limit: int = 10) -> List[Sale]:
+    def recent(self, limit: int = 10, *, employee_id: Optional[int] = None) -> List[Sale]:
+        statement = select(Sale)
+        if employee_id is not None:
+            statement = statement.where(Sale.employee_id == employee_id)
         return list(
             self.db.execute(
-                select(Sale).order_by(Sale.sale_date.desc(), Sale.id.desc()).limit(limit)
+                statement.order_by(Sale.sale_date.desc(), Sale.id.desc()).limit(limit)
             ).scalars()
         )
 

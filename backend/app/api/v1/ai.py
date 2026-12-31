@@ -15,8 +15,8 @@ router = APIRouter(prefix="/ai", tags=["ai assistant"])
 
 
 @router.post("/chat", response_model=ChatResponse, summary="Ask the business assistant")
-def chat(payload: ChatRequest, db: DbSession, _: CurrentUser) -> ChatResponse:
-    return AIService(db).ask(payload)
+def chat(payload: ChatRequest, db: DbSession, current_user: CurrentUser) -> ChatResponse:
+    return AIService(db).ask(payload, user=current_user)
 
 
 @router.get("/status", response_model=AiStatus, summary="AI configuration and capabilities")

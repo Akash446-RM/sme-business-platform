@@ -3,6 +3,7 @@ import { useEffect, useMemo, useState } from 'react';
 import { customerApi, employeeApi, productApi, salesApi } from '../../api/endpoints';
 import { Field, Modal, Select, Spinner } from '../../components/ui';
 import { useToast } from '../../components/ui/Toast';
+import { useAuth } from '../../context/AuthContext';
 import { useApi, useDebounced } from '../../hooks/useApi';
 import { PAYMENT_METHODS } from '../../utils/constants';
 import { formatCurrency, humanise } from '../../utils/format';
@@ -16,6 +17,7 @@ const GST_RATE = 18;
  */
 export default function NewSale({ open, onClose, onCreated }) {
   const toast = useToast();
+  const { user, isOwner } = useAuth();
 
   const [lines, setLines] = useState([]);
   const [customerId, setCustomerId] = useState('');
@@ -37,7 +39,7 @@ export default function NewSale({ open, onClose, onCreated }) {
   const { data: employees } = useApi(
     () => employeeApi.list({ page_size: 100, sort_by: 'name' }),
     [],
-    { skip: !open },
+    { skip: !open || !isOwner },
   );
   const { data: matches } = useApi(
     () => (debouncedQuery.length >= 2 ? productApi.search(debouncedQuery, 8) : Promise.resolve([])),
@@ -126,7 +128,7 @@ export default function NewSale({ open, onClose, onCreated }) {
         `Bill ${result.sale.bill_no} created for ${formatCurrency(result.sale.total_amount)}.`,
       );
       result.alerts_raised?.forEach((message) => toast.info(message));
-      onCreated();
+      onCreated(result.sale);
     } catch (err) {
       setError(err.message);
     } finally {
@@ -306,15 +308,27 @@ export default function NewSale({ open, onClose, onCreated }) {
               />
             </Field>
             <Field label="Sold by">
-              <Select
-                value={employeeId}
-                onChange={(event) => setEmployeeId(event.target.value)}
-                placeholder="Not specified"
-                options={(employees?.items ?? []).map((employee) => ({
-                  value: employee.id,
-                  label: `${employee.name} — ${employee.role}`,
-                }))}
-              />
+              {isOwner ? (
+                <Select
+                  value={employeeId}
+                  onChange={(event) => setEmployeeId(event.target.value)}
+                  placeholder="Not specified"
+                  options={(employees?.items ?? []).map((employee) => ({
+                    value: employee.id,
+                    label: `${employee.name} — ${employee.role}`,
+                  }))}
+                />
+              ) : (
+                <input
+                  className="input bg-slate-50 text-slate-600"
+                  value={
+                    user?.employee_code
+                      ? `${user.full_name} (${user.employee_code})`
+                      : user?.full_name ?? 'Current user'
+                  }
+                  readOnly
+                />
+              )}
             </Field>
             <div className="grid grid-cols-2 gap-3">
               <Field label="Payment method">

@@ -96,8 +96,8 @@ class SalesService:
             items.append(row)
         return items, total
 
-    def recent(self, limit: int = 10) -> List[SaleListItem]:
-        sales = self.repo.recent(limit)
+    def recent(self, limit: int = 10, *, employee_id: Optional[int] = None) -> List[SaleListItem]:
+        sales = self.repo.recent(limit, employee_id=employee_id)
         names = self.repo.display_names([sale.id for sale in sales])
         result: List[SaleListItem] = []
         for sale in sales:
@@ -137,12 +137,17 @@ class SalesService:
         total_amount = money(taxable_amount + gst_amount)
 
         sale_date = payload.sale_date or datetime.now()
+        employee_id = payload.employee_id
+        if employee_id is None and user_id is not None:
+            linked_employee = self.employee_repo.get_by_user_id(user_id)
+            if linked_employee is not None:
+                employee_id = linked_employee.id
 
         try:
             sale = Sale(
                 bill_no=self._generate_bill_no(sale_date),
                 customer_id=payload.customer_id,
-                employee_id=payload.employee_id,
+                employee_id=employee_id,
                 subtotal=money(subtotal),
                 discount_amount=money(payload.discount_amount),
                 taxable_amount=taxable_amount,

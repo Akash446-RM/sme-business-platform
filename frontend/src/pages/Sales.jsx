@@ -1,7 +1,8 @@
-import { Eye, Plus, Trash2 } from 'lucide-react';
+import { Eye, Plus, Printer, Trash2 } from 'lucide-react';
 import { useMemo, useState } from 'react';
 import { salesApi } from '../api/endpoints';
 import NewSale from '../features/sales/NewSale';
+import { printBill } from '../features/sales/printBill';
 import { DataTable, Pagination, SearchInput } from '../components/ui/DataTable';
 import {
   Badge,
@@ -49,6 +50,15 @@ export default function Sales() {
     [detailId],
     { skip: !detailId },
   );
+
+  const handlePrintRow = async (saleId) => {
+    try {
+      const fullSale = await salesApi.get(saleId);
+      printBill(fullSale);
+    } catch (err) {
+      toast.error(err.message || 'Could not load bill for printing.');
+    }
+  };
 
   const confirmVoid = async () => {
     setBusy(true);
@@ -106,6 +116,14 @@ export default function Sales() {
             title="View bill"
           >
             <Eye className="h-4 w-4" />
+          </button>
+          <button
+            type="button"
+            className="btn-ghost p-1.5 text-brand-700 hover:bg-brand-50"
+            onClick={() => handlePrintRow(row.id)}
+            title="Print bill"
+          >
+            <Printer className="h-4 w-4" />
           </button>
           {isManager && (
             <button
@@ -199,9 +217,12 @@ export default function Sales() {
       <NewSale
         open={newSaleOpen}
         onClose={() => setNewSaleOpen(false)}
-        onCreated={() => {
+        onCreated={(createdSale) => {
           setNewSaleOpen(false);
           list.reload();
+          if (createdSale?.id) {
+            setDetailId(createdSale.id);
+          }
         }}
       />
 
@@ -210,6 +231,23 @@ export default function Sales() {
         title={detail ? `Bill ${detail.bill_no}` : 'Bill'}
         onClose={() => setDetailId(null)}
         width="max-w-2xl"
+        footer={
+          detail && (
+            <>
+              <button type="button" className="btn-secondary" onClick={() => setDetailId(null)}>
+                Close
+              </button>
+              <button
+                type="button"
+                className="btn-primary"
+                onClick={() => printBill(detail)}
+              >
+                <Printer className="h-4 w-4" />
+                Print bill
+              </button>
+            </>
+          )
+        }
       >
         {detailLoading ? (
           <Loading />

@@ -15,6 +15,9 @@ from app.schemas.common import Message
 router = APIRouter(prefix="/forecasting", tags=["forecasting"])
 
 
+ManagerDep = Annotated[User, Depends(require_manager)]
+
+
 @router.get("/status", summary="Which models are trained, and how good are they?")
 def status(_: CurrentUser) -> Dict[str, Any]:
     payload = ModelRegistry.status()
@@ -22,18 +25,18 @@ def status(_: CurrentUser) -> Dict[str, Any]:
     return payload
 
 
-@router.get("/sales", summary="Forecast total revenue for the coming days")
+@router.get("/sales", summary="Forecast total revenue for the coming days (owner/manager only)")
 def sales_forecast(
-    db: DbSession, _: CurrentUser, horizon_days: int = Query(7, ge=1, le=90)
+    db: DbSession, _: ManagerDep, horizon_days: int = Query(7, ge=1, le=90)
 ) -> Dict[str, Any]:
     return PredictionService(db).forecast_sales(horizon_days)
 
 
-@router.get("/demand/{product_id}", summary="Forecast demand for one product")
+@router.get("/demand/{product_id}", summary="Forecast demand for one product (owner/manager only)")
 def demand_forecast(
     product_id: int,
     db: DbSession,
-    _: CurrentUser,
+    _: ManagerDep,
     horizon_days: int = Query(7, ge=1, le=90),
 ) -> Dict[str, Any]:
     return PredictionService(db).forecast_demand(product_id, horizon_days)
@@ -41,11 +44,11 @@ def demand_forecast(
 
 @router.get(
     "/demand-summary",
-    summary="Predicted demand versus available stock for at risk products",
+    summary="Predicted demand versus available stock for at risk products (owner/manager only)",
 )
 def demand_summary(
     db: DbSession,
-    _: CurrentUser,
+    _: ManagerDep,
     horizon_days: int = Query(7, ge=1, le=90),
     limit: int = Query(20, ge=1, le=100),
 ) -> Dict[str, Any]:

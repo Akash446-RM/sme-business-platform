@@ -1,39 +1,105 @@
-import { AlertTriangle, Boxes, PackageX, RefreshCw, TrendingDown } from 'lucide-react';
+import {
+  AlertTriangle,
+  Boxes,
+  CheckCircle2,
+  PackagePlus,
+  PackageX,
+  RefreshCw,
+  TrendingDown,
+} from 'lucide-react';
 import { useMemo, useState } from 'react';
-import { inventoryApi } from '../api/endpoints';
+import { inventoryApi, productApi } from '../api/endpoints';
 import { DataTable, Pagination, SearchInput } from '../components/ui/DataTable';
 import {
   Badge,
   Card,
   EmptyState,
   ErrorState,
+  Field,
   Loading,
   Modal,
   PageHeader,
   Select,
+  Spinner,
 } from '../components/ui';
 import { KpiCard } from '../components/ui/KpiCard';
 import { useToast } from '../components/ui/Toast';
+import { useAuth } from '../context/AuthContext';
 import { useApi, useDebounced, usePaginatedList } from '../hooks/useApi';
 import { MOVEMENT_STYLES, STOCK_STATUS_STYLES, URGENCY_STYLES } from '../utils/constants';
-import { formatCurrency, formatDate, formatNumber, humanise } from '../utils/format';
+import { formatCurrency, formatDate, formatNumber, humanise, roleLabel } from '../utils/format';
 
 const TABS = [
   { id: 'stock', label: 'Stock levels' },
-  { id: 'recommendations', label: 'Reorder recommendations' },
+  { id: 'recommendations', label: 'Reorder recommendations', managerOnly: true },
   { id: 'movement', label: 'Movement analysis' },
-  { id: 'ledger', label: 'Transaction ledger' },
+  { id: 'ledger', label: 'Transaction ledger', managerOnly: true },
 ];
 
 export default function Inventory() {
+  const { isManager } = useAuth();
+  const toast = useToast();
+  const visibleTabs = TABS.filter((item) => !item.managerOnly || isManager);
+
   const [tab, setTab] = useState('stock');
-  const { data: overview, loading, error, reload } = useApi(() => inventoryApi.overview(), []);
+  const [refreshKey, setRefreshKey] = useState(0);
+  const [adjustTarget, setAdjustTarget] = useState(null);
+  const [adjustment, setAdjustment] = useState({ quantity: '', reason: '' });
+  const [adjustingBusy, setAdjustingBusy] = useState(false);
+
+  const { data: overview, loading, error, reload } = useApi(
+    () => inventoryApi.overview(),
+    [refreshKey],
+  );
+
+  const activeTab = visibleTabs.some((t) => t.id === tab) ? tab : 'stock';
+
+  const openAdjust = (item, presetQuantity = '', presetReason = '') => {
+    setAdjustTarget({
+      product_id: item.product_id,
+      name: item.name,
+      sku: item.sku,
+      stock: item.stock ?? item.current_stock ?? 0,
+    });
+    setAdjustment({
+      quantity: presetQuantity ? String(presetQuantity) : '',
+      reason: presetReason,
+    });
+  };
+
+  const submitAdjustment = async (event) => {
+    event.preventDefault();
+    if (!adjustTarget) return;
+    const qty = Number(adjustment.quantity);
+    if (!qty || Number.isNaN(qty)) {
+      toast.error('Enter a non-zero quantity change.');
+      return;
+    }
+    setAdjustingBusy(true);
+    try {
+      await productApi.adjustStock(adjustTarget.product_id, {
+        quantity: qty,
+        reason: adjustment.reason.trim(),
+      });
+      toast.success(`Stock updated for ${adjustTarget.name}.`);
+      setAdjustTarget(null);
+      setRefreshKey((k) => k + 1);
+    } catch (err) {
+      toast.error(err.message);
+    } finally {
+      setAdjustingBusy(false);
+    }
+  };
 
   return (
     <>
       <PageHeader
         title="Inventory"
-        description="Stock health, demand-aware reorder advice and the full movement ledger."
+        description={
+          isManager
+            ? 'Stock health, adjustments, demand-aware reorder advice and the full movement ledger.'
+            : 'Check current stock availability and product movement.'
+        }
       />
 
       {loading ? (
@@ -46,12 +112,21 @@ export default function Inventory() {
         <ErrorState message={error} onRetry={reload} />
       ) : (
         <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-4">
-          <KpiCard
-            label="Stock value"
-            value={formatCurrency(overview.total_stock_value, { compact: true })}
-            hint={`${formatNumber(overview.total_units)} units on hand`}
-            icon={Boxes}
-          />
+          {isManager ? (
+            <KpiCard
+              label="Stock value"
+              value={formatCurrency(overview.total_stock_value, { compact: true })}
+              hint={`${formatNumber(overview.total_units)} units on hand`}
+              icon={Boxes}
+            />
+          ) : (
+            <KpiCard
+              label="Healthy stock"
+              value={formatNumber(overview.healthy_count)}
+              hint={`${formatNumber(overview.total_units)} units on hand`}
+              icon={CheckCircle2}
+            />
+          )}
           <KpiCard
             label="Low stock"
             value={formatNumber(overview.low_stock_count)}
@@ -77,13 +152,13 @@ export default function Inventory() {
       )}
 
       <div className="mt-6 flex gap-1 overflow-x-auto border-b border-surface-border">
-        {TABS.map((item) => (
+        {visibleTabs.map((item) => (
           <button
             key={item.id}
             type="button"
             onClick={() => setTab(item.id)}
             className={`whitespace-nowrap border-b-2 px-4 py-2.5 text-sm font-medium transition-colors ${
-              tab === item.id
+              activeTab === item.id
                 ? 'border-brand-600 text-brand-700'
                 : 'border-transparent text-slate-500 hover:text-slate-800'
             }`}
@@ -94,27 +169,88 @@ export default function Inventory() {
       </div>
 
       <div className="mt-4">
-        {tab === 'stock' && <StockTab />}
-        {tab === 'recommendations' && <RecommendationsTab />}
-        {tab === 'movement' && <MovementTab />}
-        {tab === 'ledger' && <LedgerTab />}
+        {activeTab === 'stock' && (
+          <StockTab isManager={isManager} refreshKey={refreshKey} onAdjust={openAdjust} />
+        )}
+        {activeTab === 'recommendations' && isManager && (
+          <RecommendationsTab refreshKey={refreshKey} onRestock={openAdjust} />
+        )}
+        {activeTab === 'movement' && <MovementTab isManager={isManager} refreshKey={refreshKey} />}
+        {activeTab === 'ledger' && isManager && <LedgerTab refreshKey={refreshKey} />}
       </div>
+
+      <Modal
+        open={Boolean(adjustTarget)}
+        title={`Adjust stock — ${adjustTarget?.name ?? ''}`}
+        onClose={() => setAdjustTarget(null)}
+        footer={
+          <>
+            <button type="button" className="btn-secondary" onClick={() => setAdjustTarget(null)}>
+              Cancel
+            </button>
+            <button
+              type="submit"
+              form="inventory-adjust-form"
+              className="btn-primary"
+              disabled={adjustingBusy}
+            >
+              {adjustingBusy && <Spinner className="h-4 w-4 text-white" />}
+              Apply adjustment
+            </button>
+          </>
+        }
+      >
+        <form id="inventory-adjust-form" onSubmit={submitAdjustment} className="space-y-4">
+          <div className="rounded-lg bg-slate-50 px-3 py-2 text-sm text-slate-600">
+            <span className="font-mono text-xs text-slate-500">{adjustTarget?.sku}</span> · Current
+            stock: <strong className="text-slate-900">{adjustTarget?.stock}</strong> units
+          </div>
+          <Field
+            label="Quantity change"
+            required
+            hint="Use a positive number for received stock, negative for a write-off or damage"
+          >
+            <input
+              type="number"
+              className="input"
+              value={adjustment.quantity}
+              onChange={(e) => setAdjustment({ ...adjustment, quantity: e.target.value })}
+              placeholder="e.g. 25 or -3"
+              required
+            />
+          </Field>
+          <Field label="Reason" required>
+            <input
+              className="input"
+              value={adjustment.reason}
+              onChange={(e) => setAdjustment({ ...adjustment, reason: e.target.value })}
+              placeholder="Supplier delivery received"
+              minLength={3}
+              required
+            />
+          </Field>
+        </form>
+      </Modal>
     </>
   );
 }
 
 /* -------------------------------------------------------------- stock tab */
 
-function StockTab() {
+function StockTab({ isManager, refreshKey, onAdjust }) {
   const [search, setSearch] = useState('');
   const [status, setStatus] = useState('');
   const debouncedSearch = useDebounced(search);
 
   const filters = useMemo(
-    () => ({ search: debouncedSearch || undefined, status: status || undefined }),
-    [debouncedSearch, status],
+    () => ({ search: debouncedSearch || undefined, status: status || undefined, _r: refreshKey }),
+    [debouncedSearch, status, refreshKey],
   );
-  const list = usePaginatedList(inventoryApi.stock, filters, 15);
+  const fetchStock = useMemo(
+    () => ({ _r, ...params }) => inventoryApi.stock(params),
+    [],
+  );
+  const list = usePaginatedList(fetchStock, filters, 15);
 
   const columns = [
     {
@@ -166,6 +302,26 @@ function StockTab() {
         </Badge>
       ),
     },
+    ...(isManager
+      ? [
+          {
+            key: 'actions',
+            header: '',
+            align: 'right',
+            render: (row) => (
+              <button
+                type="button"
+                className="btn-ghost inline-flex items-center gap-1 px-2 py-1 text-xs text-brand-700 hover:bg-brand-50"
+                onClick={() => onAdjust(row)}
+                title="Adjust stock"
+              >
+                <PackagePlus className="h-3.5 w-3.5" />
+                Adjust
+              </button>
+            ),
+          },
+        ]
+      : []),
   ];
 
   return (
@@ -205,12 +361,12 @@ function StockTab() {
 
 /* --------------------------------------------------- recommendations tab */
 
-function RecommendationsTab() {
+function RecommendationsTab({ refreshKey, onRestock }) {
   const [horizon, setHorizon] = useState(7);
   const [selected, setSelected] = useState(null);
   const { data, loading, error, reload } = useApi(
     () => inventoryApi.recommendations({ horizon_days: horizon, limit: 50 }),
-    [horizon],
+    [horizon, refreshKey],
   );
 
   const totalCost = (data ?? []).reduce((sum, item) => sum + Number(item.estimated_cost), 0);
@@ -295,13 +451,29 @@ function RecommendationsTab() {
                         </Badge>
                       </td>
                       <td className="text-right">
-                        <button
-                          type="button"
-                          className="btn-ghost px-2 py-1 text-xs"
-                          onClick={() => setSelected(item)}
-                        >
-                          Why?
-                        </button>
+                        <div className="flex justify-end gap-1">
+                          <button
+                            type="button"
+                            className="btn-ghost px-2 py-1 text-xs"
+                            onClick={() => setSelected(item)}
+                          >
+                            Why?
+                          </button>
+                          <button
+                            type="button"
+                            className="btn-ghost inline-flex items-center gap-1 px-2 py-1 text-xs text-brand-700 hover:bg-brand-50"
+                            onClick={() =>
+                              onRestock(
+                                item,
+                                item.recommended_quantity,
+                                `Restock based on ${horizon}-day reorder recommendation`,
+                              )
+                            }
+                          >
+                            <PackagePlus className="h-3.5 w-3.5" />
+                            Restock
+                          </button>
+                        </div>
                       </td>
                     </tr>
                   ))}
@@ -369,49 +541,61 @@ function RecommendationsTab() {
 
 /* ----------------------------------------------------------- movement tab */
 
-function MovementTab() {
+function MovementTab({ isManager, refreshKey }) {
   const { data, loading, error, reload } = useApi(
     () => inventoryApi.movement({ window_days: 30, limit: 10 }),
-    [],
+    [refreshKey],
   );
-  const { data: valuation } = useApi(() => inventoryApi.valuation(), []);
+  const { data: valuation } = useApi(() => inventoryApi.valuation(), [refreshKey], {
+    skip: !isManager,
+  });
 
   if (loading) return <Loading />;
   if (error) return <ErrorState message={error} onRetry={reload} />;
 
   return (
     <div className="grid grid-cols-1 gap-4 xl:grid-cols-2">
-      <MovementList title="Fast moving (last 30 days)" items={data.fast_moving} showRevenue />
-      <MovementList title="Slow moving (last 30 days)" items={data.slow_moving} showRevenue />
+      <MovementList
+        title="Fast moving (last 30 days)"
+        items={data.fast_moving}
+        showRevenue={isManager}
+      />
+      <MovementList
+        title="Slow moving (last 30 days)"
+        items={data.slow_moving}
+        showRevenue={isManager}
+      />
       <MovementList title="Never sold" items={data.never_sold} />
-      <Card title="Stock value by category" bodyClassName="p-0">
-        <div className="table-wrap">
-          <table className="table">
-            <thead>
-              <tr>
-                <th>Category</th>
-                <th className="text-right">Products</th>
-                <th className="text-right">Units</th>
-                <th className="text-right">Cost value</th>
-                <th className="text-right">Potential margin</th>
-              </tr>
-            </thead>
-            <tbody>
-              {(valuation ?? []).map((row) => (
-                <tr key={row.category}>
-                  <td className="font-medium text-slate-900">{row.category}</td>
-                  <td className="text-right">{row.product_count}</td>
-                  <td className="text-right">{formatNumber(row.total_units)}</td>
-                  <td className="text-right">{formatCurrency(row.cost_value)}</td>
-                  <td className="text-right text-emerald-700">
-                    {formatCurrency(row.potential_margin)}
-                  </td>
+      {isManager && (
+        <Card title="Stock value by category" bodyClassName="p-0">
+          <div className="table-wrap">
+            <table className="table">
+              <thead>
+                <tr>
+                  <th>Category</th>
+                  <th className="text-right">Products</th>
+                  <th className="text-right">Units</th>
+                  <th className="text-right">Cost value</th>
+                  <th className="text-right">Potential margin</th>
                 </tr>
-              ))}
-            </tbody>
-          </table>
-        </div>
-      </Card>
+              </thead>
+              <tbody>
+                {(valuation ?? []).map((row) => (
+                  <tr key={row.category}>
+                    <td className="font-medium text-slate-900">{row.category}</td>
+                    <td className="text-right">{row.product_count}</td>
+                    <td className="text-right">{formatNumber(row.total_units)}</td>
+                    <td className="text-right">{formatCurrency(row.cost_value)}</td>
+                    <td className="text-right text-emerald-700">
+                      {formatCurrency(row.potential_margin)}
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        </Card>
+      )}
     </div>
   );
 }
@@ -456,10 +640,17 @@ function MovementList({ title, items, showRevenue }) {
 
 /* ------------------------------------------------------------- ledger tab */
 
-function LedgerTab() {
+function LedgerTab({ refreshKey }) {
   const [type, setType] = useState('');
-  const filters = useMemo(() => ({ transaction_type: type || undefined }), [type]);
-  const list = usePaginatedList(inventoryApi.transactions, filters, 20);
+  const filters = useMemo(
+    () => ({ transaction_type: type || undefined, _r: refreshKey }),
+    [type, refreshKey],
+  );
+  const fetchTransactions = useMemo(
+    () => ({ _r, ...params }) => inventoryApi.transactions(params),
+    [],
+  );
+  const list = usePaginatedList(fetchTransactions, filters, 20);
 
   const columns = [
     {
@@ -485,7 +676,14 @@ function LedgerTab() {
       key: 'transaction_type',
       header: 'Type',
       render: (row) => (
-        <Badge className="bg-slate-100 text-slate-600">{humanise(row.transaction_type)}</Badge>
+        <div>
+          <Badge className="bg-slate-100 text-slate-600">{humanise(row.transaction_type)}</Badge>
+          {row.notes && (
+            <p className="mt-0.5 max-w-[200px] truncate text-xs text-slate-500" title={row.notes}>
+              {row.notes}
+            </p>
+          )}
+        </div>
       ),
     },
     {
@@ -510,6 +708,19 @@ function LedgerTab() {
       ),
     },
     {
+      key: 'created_by',
+      header: 'By',
+      render: (row) =>
+        row.created_by_name ? (
+          <div>
+            <p className="text-xs font-medium text-slate-900">{row.created_by_name}</p>
+            <p className="text-[11px] text-slate-500">{roleLabel(row.created_by_role)}</p>
+          </div>
+        ) : (
+          <span className="text-xs text-slate-400">System</span>
+        ),
+    },
+    {
       key: 'reference',
       header: 'Reference',
       render: (row) => <span className="font-mono text-xs">{row.reference ?? '—'}</span>,
@@ -528,6 +739,7 @@ function LedgerTab() {
             { value: 'purchase', label: 'Purchase' },
             { value: 'adjustment', label: 'Adjustment' },
             { value: 'return', label: 'Return' },
+            { value: 'damage', label: 'Damage' },
             { value: 'initial', label: 'Opening stock' },
           ]}
           className="sm:max-w-xs"

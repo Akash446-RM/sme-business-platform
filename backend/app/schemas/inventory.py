@@ -27,6 +27,9 @@ class InventoryTransactionRead(ORMModel):
 class InventoryTransactionDetail(InventoryTransactionRead):
     product_name: Optional[str] = None
     product_sku: Optional[str] = None
+    created_by: Optional[int] = None
+    created_by_name: Optional[str] = None
+    created_by_role: Optional[str] = None
 
 
 class InventoryOverview(BaseModel):

@@ -1,11 +1,12 @@
 import { RefreshCw } from 'lucide-react';
 import { useState } from 'react';
-import { aiApi, authApi, forecastApi } from '../api/endpoints';
+import { Link } from 'react-router-dom';
+import { aiApi, authApi, employeeApi, forecastApi } from '../api/endpoints';
 import { Badge, Card, Field, Loading, PageHeader, Spinner } from '../components/ui';
 import { useToast } from '../components/ui/Toast';
 import { useApi } from '../hooks/useApi';
 import { useAuth } from '../context/AuthContext';
-import { formatDate, humanise } from '../utils/format';
+import { formatCurrency, formatDate, formatNumber, roleLabel } from '../utils/format';
 
 export default function Settings() {
   const toast = useToast();
@@ -17,7 +18,10 @@ export default function Settings() {
 
   const aiStatus = useApi(() => aiApi.status(), []);
   const modelStatus = useApi(() => forecastApi.status(), []);
-  const users = useApi(() => authApi.listUsers(), [], { skip: !isManager });
+  const users = useApi(() => authApi.listUsers(), [], { skip: !isOwner });
+  const myPerformance = useApi(() => employeeApi.myPerformance(), [], {
+    skip: !user?.employee_id,
+  });
 
   const changePassword = async (event) => {
     event.preventDefault();
@@ -55,9 +59,39 @@ export default function Settings() {
           <dl className="grid grid-cols-2 gap-3 text-sm">
             <Item label="Name" value={user?.full_name} />
             <Item label="Email" value={user?.email} />
-            <Item label="Role" value={humanise(user?.role)} />
+            <Item label="Login role" value={roleLabel(user?.role)} />
             <Item label="Last sign in" value={formatDate(user?.last_login_at, { withTime: true })} />
+            {user?.employee_code && (
+              <>
+                <Item label="Employee code" value={user.employee_code} />
+                <Item label="Position" value={user.job_role} />
+                <Item label="Department" value={user.department} />
+                <Item label="Phone" value={user.phone} />
+              </>
+            )}
           </dl>
+          {user?.employee_id && myPerformance.data && (
+            <div className="mt-4 grid grid-cols-3 gap-2 border-t border-surface-border pt-3 text-xs">
+              <div className="rounded-lg bg-slate-50 px-3 py-2">
+                <p className="text-slate-500">My sales</p>
+                <p className="mt-0.5 text-sm font-semibold text-slate-900">
+                  {formatNumber(myPerformance.data.total_sales)}
+                </p>
+              </div>
+              <div className="rounded-lg bg-slate-50 px-3 py-2">
+                <p className="text-slate-500">Revenue</p>
+                <p className="mt-0.5 text-sm font-semibold text-slate-900">
+                  {formatCurrency(myPerformance.data.total_revenue)}
+                </p>
+              </div>
+              <div className="rounded-lg bg-slate-50 px-3 py-2">
+                <p className="text-slate-500">Avg order</p>
+                <p className="mt-0.5 text-sm font-semibold text-slate-900">
+                  {formatCurrency(myPerformance.data.average_order_value)}
+                </p>
+              </div>
+            </div>
+          )}
         </Card>
 
         <Card title="Change password">
@@ -158,8 +192,17 @@ export default function Settings() {
           ) : null}
         </Card>
 
-        {isManager && (
-          <Card title="Platform users" className="lg:col-span-2" bodyClassName="p-0">
+        {isOwner && (
+          <Card
+            title="Platform users"
+            className="lg:col-span-2"
+            bodyClassName="p-0"
+            action={
+              <Link to="/employees" className="btn-secondary text-xs">
+                Manage Team &amp; Logins
+              </Link>
+            }
+          >
             {users.loading ? (
               <Loading className="py-6" />
             ) : (
@@ -168,8 +211,9 @@ export default function Settings() {
                   <thead>
                     <tr>
                       <th>Name</th>
+                      <th>Code</th>
                       <th>Email</th>
-                      <th>Role</th>
+                      <th>Login role</th>
                       <th>Status</th>
                       <th>Last sign in</th>
                     </tr>
@@ -178,10 +222,21 @@ export default function Settings() {
                     {(users.data ?? []).map((row) => (
                       <tr key={row.id}>
                         <td className="font-medium text-slate-900">{row.full_name}</td>
+                        <td className="font-mono text-xs text-slate-500">
+                          {row.employee_code ?? '—'}
+                        </td>
                         <td>{row.email}</td>
                         <td>
-                          <Badge className="bg-slate-100 text-slate-600">
-                            {humanise(row.role)}
+                          <Badge
+                            className={
+                              row.role === 'owner'
+                                ? 'bg-purple-50 text-purple-700'
+                                : row.role === 'manager'
+                                  ? 'bg-brand-50 text-brand-700'
+                                  : 'bg-slate-100 text-slate-600'
+                            }
+                          >
+                            {roleLabel(row.role)}
                           </Badge>
                         </td>
                         <td>
@@ -204,12 +259,14 @@ export default function Settings() {
                 </table>
               </div>
             )}
-            {isOwner && (
-              <p className="border-t border-surface-border px-5 py-3 text-xs text-slate-500">
-                As the owner you can create and deactivate accounts through the API. User
-                management screens can be added here as the team grows.
-              </p>
-            )}
+            <p className="border-t border-surface-border px-5 py-3 text-xs text-slate-500">
+              Add new managers and employees, assign login credentials, reset passwords, or
+              deactivate accounts from the{' '}
+              <Link to="/employees" className="font-medium text-brand-600 hover:underline">
+                Team &amp; Staff
+              </Link>{' '}
+              page.
+            </p>
           </Card>
         )}
       </div>

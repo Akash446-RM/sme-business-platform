@@ -147,7 +147,7 @@ export default function Alerts() {
                     )}
                   </div>
 
-                  {alert.status === 'open' && (
+                  {isManager && alert.status === 'open' && (
                     <div className="flex gap-1">
                       <button
                         type="button"

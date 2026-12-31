@@ -5,7 +5,7 @@ from __future__ import annotations
 from datetime import date
 from typing import TYPE_CHECKING, List, Optional
 
-from sqlalchemy import Boolean, Date, String
+from sqlalchemy import Boolean, Date, ForeignKey, String
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from app.core.database import Base
@@ -13,10 +13,11 @@ from app.models.mixins import TimestampMixin
 
 if TYPE_CHECKING:  # pragma: no cover
     from app.models.sale import Sale
+    from app.models.user import User
 
 
 class Employee(Base, TimestampMixin):
-    """A staff member who can be attributed to sales."""
+    """A staff member or manager who can be attributed to sales and sign in."""
 
     __tablename__ = "employees"
 
@@ -31,7 +32,14 @@ class Employee(Base, TimestampMixin):
     department: Mapped[Optional[str]] = mapped_column(String(60), nullable=True)
     hired_on: Mapped[Optional[date]] = mapped_column(Date, nullable=True)
     is_active: Mapped[bool] = mapped_column(Boolean, nullable=False, default=True)
+    user_id: Mapped[Optional[int]] = mapped_column(
+        ForeignKey("users.id", ondelete="SET NULL"),
+        unique=True,
+        nullable=True,
+        index=True,
+    )
 
+    user: Mapped[Optional["User"]] = relationship(back_populates="employee")
     sales: Mapped[List["Sale"]] = relationship(back_populates="employee")
 
     def __repr__(self) -> str:  # pragma: no cover - debugging helper

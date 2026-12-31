@@ -79,7 +79,10 @@ class Settings(BaseSettings):
     def database_url(self) -> str:
         """SQLAlchemy connection URL for the configured MySQL database."""
         if self.database_url_override:
-            return self.database_url_override
+            url = self.database_url_override.strip()
+            if url.startswith("mysql://"):
+                url = "mysql+pymysql://" + url[len("mysql://") :]
+            return url
         from urllib.parse import quote_plus
 
         password = quote_plus(self.db_password)

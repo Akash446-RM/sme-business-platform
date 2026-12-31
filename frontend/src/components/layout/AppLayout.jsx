@@ -20,27 +20,34 @@ import { useEffect, useState } from 'react';
 import { NavLink, Outlet, useLocation } from 'react-router-dom';
 import { alertApi } from '../../api/endpoints';
 import { useAuth } from '../../context/AuthContext';
+import { roleLabel } from '../../utils/format';
 
 const NAVIGATION = [
   { to: '/', label: 'Dashboard', icon: LayoutDashboard, end: true },
   { to: '/products', label: 'Products', icon: Package },
   { to: '/customers', label: 'Customers', icon: Users },
-  { to: '/employees', label: 'Employees', icon: UserRound },
+  { to: '/employees', label: 'Team & Staff', icon: UserRound, ownerOnly: true },
   { to: '/sales', label: 'Sales', icon: Receipt },
   { to: '/inventory', label: 'Inventory', icon: Boxes },
-  { to: '/analytics', label: 'Analytics', icon: ChartColumn },
-  { to: '/forecasting', label: 'Forecasting', icon: TrendingUp },
+  { to: '/analytics', label: 'Analytics', icon: ChartColumn, managerOnly: true },
+  { to: '/forecasting', label: 'Forecasting', icon: TrendingUp, managerOnly: true },
   { to: '/assistant', label: 'AI Assistant', icon: Sparkles },
-  { to: '/reports', label: 'Reports', icon: FileBarChart },
+  { to: '/reports', label: 'Reports', icon: FileBarChart, managerOnly: true },
   { to: '/settings', label: 'Settings', icon: Settings },
 ];
 
 export default function AppLayout() {
-  const { user, logout } = useAuth();
+  const { user, logout, isOwner, isManager } = useAuth();
   const location = useLocation();
   const [sidebarOpen, setSidebarOpen] = useState(false);
   const [menuOpen, setMenuOpen] = useState(false);
   const [openAlerts, setOpenAlerts] = useState(0);
+
+  const visibleNav = NAVIGATION.filter((item) => {
+    if (item.ownerOnly) return isOwner;
+    if (item.managerOnly) return isManager;
+    return true;
+  });
 
   useEffect(() => setSidebarOpen(false), [location.pathname]);
 
@@ -82,7 +89,7 @@ export default function AppLayout() {
         </div>
 
         <nav className="flex flex-col gap-0.5 overflow-y-auto p-3" aria-label="Main">
-          {NAVIGATION.map(({ to, label, icon: Icon, end }) => (
+          {visibleNav.map(({ to, label, icon: Icon, end }) => (
             <NavLink
               key={to}
               to={to}
@@ -149,8 +156,8 @@ export default function AppLayout() {
                   <span className="block text-sm font-medium leading-tight text-slate-900">
                     {user?.full_name}
                   </span>
-                  <span className="block text-[11px] capitalize leading-tight text-slate-500">
-                    {user?.role}
+                  <span className="block text-[11px] leading-tight text-slate-500">
+                    {roleLabel(user?.role)}
                   </span>
                 </span>
                 <ChevronDown className="h-4 w-4 text-slate-400" />

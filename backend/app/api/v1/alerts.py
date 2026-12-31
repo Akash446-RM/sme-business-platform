@@ -54,9 +54,16 @@ def scan(
     return AutomationService(db).scan(horizon_days)
 
 
-@router.patch("/{alert_id}", response_model=AlertRead, summary="Update alert status")
+@router.patch(
+    "/{alert_id}",
+    response_model=AlertRead,
+    summary="Update alert status (owner/manager only)",
+)
 def update_status(
-    alert_id: int, payload: AlertStatusUpdate, db: DbSession, _: CurrentUser
+    alert_id: int,
+    payload: AlertStatusUpdate,
+    db: DbSession,
+    _: Annotated[User, Depends(require_manager)],
 ) -> AlertRead:
     return AlertRead.model_validate(
         AutomationService(db).update_status(alert_id, payload.status)

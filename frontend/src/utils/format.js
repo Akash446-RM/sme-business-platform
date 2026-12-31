@@ -59,6 +59,16 @@ export function humanise(value) {
     .replace(/\b\w/g, (character) => character.toUpperCase());
 }
 
+/** Human-readable display label for platform login roles. */
+export function roleLabel(role) {
+  if (!role) return '—';
+  const normalised = String(role).toLowerCase();
+  if (normalised === 'owner') return 'Owner';
+  if (normalised === 'manager') return 'Manager';
+  if (normalised === 'staff' || normalised === 'employee') return 'Employee';
+  return humanise(role);
+}
+
 export function toISODate(date) {
   return date.toISOString().slice(0, 10);
 }

@@ -7,8 +7,9 @@ from typing import Annotated, List, Optional
 
 from fastapi import APIRouter, Depends, Query
 
-from app.core.deps import CurrentUser, DbSession
+from app.core.deps import CurrentUser, DbSession, require_manager
 from app.core.pagination import Page, PageParams, page_params
+from app.models.user import User
 from app.schemas.inventory import (
     InventoryOverview,
     InventoryTransactionDetail,
@@ -20,6 +21,8 @@ from app.schemas.inventory import (
 from app.services.forecast_service import build_inventory_service
 
 router = APIRouter(prefix="/inventory", tags=["inventory"])
+
+ManagerDep = Annotated[User, Depends(require_manager)]
 
 
 @router.get("/overview", response_model=InventoryOverview, summary="Stock health summary")
@@ -47,11 +50,11 @@ def stock(
 @router.get(
     "/recommendations",
     response_model=List[ReorderRecommendation],
-    summary="Explainable reorder recommendations",
+    summary="Explainable reorder recommendations (owner/manager only)",
 )
 def recommendations(
     db: DbSession,
-    _: CurrentUser,
+    _: ManagerDep,
     horizon_days: int = Query(7, ge=1, le=90),
     limit: int = Query(50, ge=1, le=200),
     only_actionable: bool = True,
@@ -64,12 +67,12 @@ def recommendations(
 @router.get(
     "/recommendations/{product_id}",
     response_model=ReorderRecommendation,
-    summary="Reorder recommendation for one product",
+    summary="Reorder recommendation for one product (owner/manager only)",
 )
 def recommendation_for_product(
     product_id: int,
     db: DbSession,
-    _: CurrentUser,
+    _: ManagerDep,
     horizon_days: int = Query(7, ge=1, le=90),
 ) -> ReorderRecommendation:
     return build_inventory_service(db).recommendation_for(product_id, horizon_days)
@@ -99,20 +102,20 @@ def dead_stock(
 @router.get(
     "/valuation",
     response_model=List[InventoryValuation],
-    summary="Inventory value by category",
+    summary="Inventory value by category (owner/manager only)",
 )
-def valuation(db: DbSession, _: CurrentUser) -> List[InventoryValuation]:
+def valuation(db: DbSession, _: ManagerDep) -> List[InventoryValuation]:
     return build_inventory_service(db).valuation()
 
 
 @router.get(
     "/transactions",
     response_model=Page[InventoryTransactionDetail],
-    summary="Stock movement ledger",
+    summary="Stock movement ledger (owner/manager only)",
 )
 def transactions(
     db: DbSession,
-    _: CurrentUser,
+    _: ManagerDep,
     params: Annotated[PageParams, Depends(page_params)],
     product_id: Optional[int] = Query(None, gt=0),
     transaction_type: Optional[str] = Query(

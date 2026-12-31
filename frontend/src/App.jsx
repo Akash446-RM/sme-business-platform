@@ -37,6 +37,24 @@ function RequireAuth({ children }) {
   return children;
 }
 
+/** Restricts sensitive routes (like employee/manager directory) to the owner. */
+function RequireOwner({ children }) {
+  const { isOwner } = useAuth();
+  if (!isOwner) {
+    return <Navigate to="/" replace />;
+  }
+  return children;
+}
+
+/** Restricts management pages (analytics, forecasting, reports) to owner & manager. */
+function RequireManager({ children }) {
+  const { isManager } = useAuth();
+  if (!isManager) {
+    return <Navigate to="/" replace />;
+  }
+  return children;
+}
+
 export default function App() {
   return (
     <BrowserRouter>
@@ -54,13 +72,41 @@ export default function App() {
               <Route index element={<Dashboard />} />
               <Route path="products" element={<Products />} />
               <Route path="customers" element={<Customers />} />
-              <Route path="employees" element={<Employees />} />
+              <Route
+                path="employees"
+                element={
+                  <RequireOwner>
+                    <Employees />
+                  </RequireOwner>
+                }
+              />
               <Route path="sales" element={<Sales />} />
               <Route path="inventory" element={<Inventory />} />
-              <Route path="analytics" element={<Analytics />} />
-              <Route path="forecasting" element={<Forecasting />} />
+              <Route
+                path="analytics"
+                element={
+                  <RequireManager>
+                    <Analytics />
+                  </RequireManager>
+                }
+              />
+              <Route
+                path="forecasting"
+                element={
+                  <RequireManager>
+                    <Forecasting />
+                  </RequireManager>
+                }
+              />
               <Route path="assistant" element={<Assistant />} />
-              <Route path="reports" element={<Reports />} />
+              <Route
+                path="reports"
+                element={
+                  <RequireManager>
+                    <Reports />
+                  </RequireManager>
+                }
+              />
               <Route path="alerts" element={<Alerts />} />
               <Route path="settings" element={<Settings />} />
             </Route>

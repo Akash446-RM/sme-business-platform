@@ -5,10 +5,12 @@ from __future__ import annotations
 from typing import List, Optional
 
 from sqlalchemy import Select, func, or_, select
-from sqlalchemy.orm import Session
+from sqlalchemy.orm import Session, selectinload
 
 from app.models.employee import Employee
+from app.models.enums import UserRole
 from app.models.sale import Sale
+from app.models.user import User
 from app.repositories.base import BaseRepository
 
 SORTABLE_FIELDS = {
@@ -24,9 +26,37 @@ class EmployeeRepository(BaseRepository[Employee]):
     def __init__(self, db: Session) -> None:
         super().__init__(db, Employee)
 
+    def get(self, entity_id: int) -> Optional[Employee]:
+        return self.db.execute(
+            select(Employee)
+            .options(selectinload(Employee.user))
+            .where(Employee.id == entity_id)
+        ).scalar_one_or_none()
+
     def get_by_code(self, code: str) -> Optional[Employee]:
         return self.db.execute(
-            select(Employee).where(Employee.employee_code == code.strip().upper())
+            select(Employee)
+            .options(selectinload(Employee.user))
+            .where(Employee.employee_code == code.strip().upper())
+        ).scalar_one_or_none()
+
+    def get_by_user_id(self, user_id: int) -> Optional[Employee]:
+        return self.db.execute(
+            select(Employee)
+            .options(selectinload(Employee.user))
+            .where(Employee.user_id == user_id)
+        ).scalar_one_or_none()
+
+    def get_by_email(self, email: str) -> Optional[Employee]:
+        return self.db.execute(
+            select(Employee)
+            .options(selectinload(Employee.user))
+            .where(func.lower(Employee.email) == email.strip().lower())
+        ).scalar_one_or_none()
+
+    def get_by_phone(self, phone: str) -> Optional[Employee]:
+        return self.db.execute(
+            select(Employee).where(Employee.phone == phone.strip())
         ).scalar_one_or_none()
 
     def build_query(
@@ -36,10 +66,11 @@ class EmployeeRepository(BaseRepository[Employee]):
         role: Optional[str] = None,
         department: Optional[str] = None,
         is_active: Optional[bool] = None,
+        account_role: Optional[str] = None,
         sort_by: str = "name",
         sort_dir: str = "asc",
     ) -> Select:
-        statement = select(Employee)
+        statement = select(Employee).options(selectinload(Employee.user))
         if search:
             pattern = f"%{search.strip()}%"
             statement = statement.where(
@@ -48,6 +79,7 @@ class EmployeeRepository(BaseRepository[Employee]):
                     Employee.employee_code.ilike(pattern),
                     Employee.email.ilike(pattern),
                     Employee.phone.ilike(pattern),
+                    Employee.role.ilike(pattern),
                 )
             )
         if role:
@@ -56,6 +88,16 @@ class EmployeeRepository(BaseRepository[Employee]):
             statement = statement.where(Employee.department == department)
         if is_active is not None:
             statement = statement.where(Employee.is_active.is_(is_active))
+        if account_role:
+            normalised = account_role.strip().lower()
+            if normalised == "employee":
+                normalised = UserRole.STAFF.value
+            if normalised == "unlinked":
+                statement = statement.where(Employee.user_id.is_(None))
+            elif normalised in {UserRole.OWNER.value, UserRole.MANAGER.value, UserRole.STAFF.value}:
+                statement = statement.join(User, Employee.user_id == User.id).where(
+                    User.role == UserRole(normalised)
+                )
 
         column = SORTABLE_FIELDS.get(sort_by, Employee.name)
         return statement.order_by(

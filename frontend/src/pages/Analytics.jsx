@@ -8,11 +8,13 @@ import {
 } from '../components/charts';
 import { Badge, Card, EmptyState, ErrorState, Loading, PageHeader, Select } from '../components/ui';
 import { KpiCard } from '../components/ui/KpiCard';
+import { useAuth } from '../context/AuthContext';
 import { useApi } from '../hooks/useApi';
 import { DATE_PRESETS } from '../utils/constants';
 import { dateRange, formatCurrency, formatNumber, formatPercent, humanise } from '../utils/format';
 
 export default function Analytics() {
+  const { isOwner } = useAuth();
   const [days, setDays] = useState(30);
   const [granularity, setGranularity] = useState('day');
   const range = useMemo(() => dateRange(days), [days]);
@@ -23,7 +25,9 @@ export default function Analytics() {
   const worst = useApi(() => analyticsApi.products({ ...range, limit: 5, order: 'bottom' }), [days]);
   const categories = useApi(() => analyticsApi.categories(range), [days]);
   const customers = useApi(() => analyticsApi.customers({ ...range, limit: 8 }), [days]);
-  const employees = useApi(() => analyticsApi.employees({ ...range, limit: 6 }), [days]);
+  const employees = useApi(() => analyticsApi.employees({ ...range, limit: 6 }), [days], {
+    skip: !isOwner,
+  });
   const payments = useApi(() => analyticsApi.paymentMix(range), [days]);
   const weekday = useApi(() => analyticsApi.weekdayPattern(range), [days]);
   const hourly = useApi(() => analyticsApi.hourlyPattern(range), [days]);
@@ -231,8 +235,8 @@ export default function Analytics() {
         </Card>
       </div>
 
-      {/* Customers and employees */}
-      <div className="mt-4 grid grid-cols-1 gap-4 xl:grid-cols-2">
+      {/* Customers and employees (leaderboard is owner-only) */}
+      <div className={`mt-4 grid grid-cols-1 gap-4 ${isOwner ? 'xl:grid-cols-2' : ''}`}>
         <Card title="Top customers" bodyClassName="p-0">
           <ChartPanel state={customers}>
             {(data) => (
@@ -267,37 +271,39 @@ export default function Analytics() {
           </ChartPanel>
         </Card>
 
-        <Card title="Sales leaderboard" bodyClassName="p-0">
-          <ChartPanel state={employees}>
-            {(data) => (
-              <div className="table-wrap">
-                <table className="table">
-                  <thead>
-                    <tr>
-                      <th>Employee</th>
-                      <th className="text-right">Sales</th>
-                      <th className="text-right">Revenue</th>
-                      <th className="text-right">Avg order</th>
-                    </tr>
-                  </thead>
-                  <tbody>
-                    {data.map((row) => (
-                      <tr key={row.employee_id}>
-                        <td>
-                          <p className="font-medium text-slate-900">{row.name}</p>
-                          <p className="text-xs text-slate-500">{row.role}</p>
-                        </td>
-                        <td className="text-right">{row.transactions}</td>
-                        <td className="text-right font-medium">{formatCurrency(row.revenue)}</td>
-                        <td className="text-right">{formatCurrency(row.average_order_value)}</td>
+        {isOwner && (
+          <Card title="Sales leaderboard" bodyClassName="p-0">
+            <ChartPanel state={employees}>
+              {(data) => (
+                <div className="table-wrap">
+                  <table className="table">
+                    <thead>
+                      <tr>
+                        <th>Employee</th>
+                        <th className="text-right">Sales</th>
+                        <th className="text-right">Revenue</th>
+                        <th className="text-right">Avg order</th>
                       </tr>
-                    ))}
-                  </tbody>
-                </table>
-              </div>
-            )}
-          </ChartPanel>
-        </Card>
+                    </thead>
+                    <tbody>
+                      {data.map((row) => (
+                        <tr key={row.employee_id}>
+                          <td>
+                            <p className="font-medium text-slate-900">{row.name}</p>
+                            <p className="text-xs text-slate-500">{row.role}</p>
+                          </td>
+                          <td className="text-right">{row.transactions}</td>
+                          <td className="text-right font-medium">{formatCurrency(row.revenue)}</td>
+                          <td className="text-right">{formatCurrency(row.average_order_value)}</td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
+              )}
+            </ChartPanel>
+          </Card>
+        )}
       </div>
 
       {/* Behaviour patterns */}

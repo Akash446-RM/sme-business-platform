@@ -1,4 +1,4 @@
-﻿"""Authentication endpoint tests."""
+"""Authentication endpoint tests."""
 
 from __future__ import annotations
 
@@ -34,8 +34,13 @@ def test_second_account_keeps_requested_role(client: TestClient) -> None:
             "password": "Password123",
         },
     )
+    owner_token = client.post(
+        "/api/v1/auth/login",
+        json={"email": "owner@smedemo.com", "password": "Password123"},
+    ).json()["access_token"]
     response = client.post(
         "/api/v1/auth/register",
+        headers={"Authorization": f"Bearer {owner_token}"},
         json={
             "email": "staff@smedemo.com",
             "full_name": "Staff Member",
@@ -54,7 +59,15 @@ def test_duplicate_email_returns_conflict(client: TestClient) -> None:
         "password": "Password123",
     }
     assert client.post("/api/v1/auth/register", json=payload).status_code == 201
-    response = client.post("/api/v1/auth/register", json=payload)
+    owner_token = client.post(
+        "/api/v1/auth/login",
+        json={"email": "dup@smedemo.com", "password": "Password123"},
+    ).json()["access_token"]
+    response = client.post(
+        "/api/v1/auth/register",
+        headers={"Authorization": f"Bearer {owner_token}"},
+        json=payload,
+    )
     assert response.status_code == 409
     assert response.json()["error"]["code"] == "conflict"
 
@@ -130,6 +143,7 @@ def test_role_gate_blocks_staff_from_owner_endpoint(
 ) -> None:
     client.post(
         "/api/v1/auth/register",
+        headers=auth_headers,
         json={"email": "s@smedemo.com", "full_name": "Staff", "password": "Password123"},
     )
     staff_token = client.post(

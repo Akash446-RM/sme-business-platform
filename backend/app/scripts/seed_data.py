@@ -1,4 +1,4 @@
-﻿"""Generate a realistic synthetic business history.
+"""Generate a realistic synthetic business history.
 
 The goal is not merely to fill tables: the generated data must contain the
 patterns a forecasting model is supposed to learn - trend, annual seasonality,
@@ -290,12 +290,56 @@ class BusinessSimulator:
         self.db.add_all(employees)
         self.db.commit()
         self.employees = employees
+        self._link_demo_accounts()
         # Billing staff handle more transactions than back office roles.
         self.employee_weights = [
             3.0 if employee.role in {"Cashier", "Sales Executive"} else 0.6
             for employee in self.employees
         ]
         print(f"[ok] created {len(employees)} employees")
+
+    def _link_demo_accounts(self) -> None:
+        """Link seeded manager and employee logins to matching employee rows."""
+        from app.services.employee_service import EmployeeService
+
+        manager_user = self.db.execute(
+            select(User).where(func.lower(User.email) == "manager@smeplatform.com")
+        ).scalar_one_or_none()
+        staff_user = self.db.execute(
+            select(User).where(func.lower(User.email) == "staff@smeplatform.com")
+        ).scalar_one_or_none()
+
+        if manager_user is not None:
+            manager_emp = next(
+                (emp for emp in self.employees if emp.role == "Store Manager" and emp.user_id is None),
+                None,
+            )
+            if manager_emp is not None:
+                manager_emp.user_id = manager_user.id
+                manager_emp.email = manager_user.email
+                manager_emp.name = manager_user.full_name
+
+        if staff_user is not None:
+            staff_emp = next(
+                (
+                    emp
+                    for emp in self.employees
+                    if emp.role in {"Sales Executive", "Cashier"} and emp.user_id is None
+                ),
+                None,
+            )
+            if staff_emp is not None:
+                staff_emp.user_id = staff_user.id
+                staff_emp.email = staff_user.email
+                staff_emp.name = staff_user.full_name
+
+        self.db.commit()
+        result = EmployeeService(self.db).sync_user_accounts()
+        if result["linked"] or result["created"]:
+            print(
+                f"[ok] synced login accounts to employees "
+                f"(linked={result['linked']}, created={result['created']})"
+            )
 
     # -- demand model -----------------------------------------------------
     def _seasonal_multiplier(self, profile: ProductProfile, day: date) -> float:
@@ -696,6 +740,11 @@ def main() -> int:
     parser = argparse.ArgumentParser(description="Seed realistic SME business data")
     parser.add_argument("--scale", choices=list(SCALES), default="full")
     parser.add_argument("--reset", action="store_true", help="clear business data first")
+    parser.add_argument(
+        "--sync-accounts",
+        action="store_true",
+        help="only link/create employee records for existing manager/staff logins",
+    )
     parser.add_argument("--seed", type=int, default=20260809, help="random seed")
     args = parser.parse_args()
 
@@ -703,6 +752,17 @@ def main() -> int:
     print(f"Scale    : {args.scale} -> {SCALES[args.scale]}")
 
     with SessionLocal() as db:
+        if args.sync_accounts:
+            from app.services.employee_service import EmployeeService
+
+            result = EmployeeService(db).sync_user_accounts()
+            print(
+                f"[ok] account sync complete "
+                f"(linked={result['linked']}, created={result['created']})"
+            )
+            engine.dispose()
+            return 0
+
         if args.reset:
             reset_business_data(db)
 

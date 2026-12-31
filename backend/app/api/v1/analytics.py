@@ -3,11 +3,12 @@
 from __future__ import annotations
 
 from datetime import date
-from typing import List, Optional
+from typing import Annotated, List, Optional
 
-from fastapi import APIRouter, Query
+from fastapi import APIRouter, Depends, Query
 
-from app.core.deps import CurrentUser, DbSession
+from app.core.deps import CurrentUser, DbSession, require_owner
+from app.models.user import User
 from app.schemas.analytics import (
     CategoryPerformance,
     CustomerPerformance,
@@ -105,11 +106,11 @@ def customers(
 @router.get(
     "/employees",
     response_model=List[EmployeeLeaderboardEntry],
-    summary="Employee sales leaderboard",
+    summary="Employee sales leaderboard (owner only)",
 )
 def employees(
     db: DbSession,
-    _: CurrentUser,
+    _: Annotated[User, Depends(require_owner)],
     date_from: Optional[date] = None,
     date_to: Optional[date] = None,
     limit: int = Query(10, ge=1, le=100),

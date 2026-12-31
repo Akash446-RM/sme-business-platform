@@ -3,14 +3,17 @@
 from __future__ import annotations
 
 from datetime import datetime
-from typing import Optional
+from typing import TYPE_CHECKING, Optional
 
 from sqlalchemy import Boolean, DateTime, Enum, String
-from sqlalchemy.orm import Mapped, mapped_column
+from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from app.core.database import Base
 from app.models.enums import UserRole
 from app.models.mixins import TimestampMixin
+
+if TYPE_CHECKING:  # pragma: no cover
+    from app.models.employee import Employee
 
 
 class User(Base, TimestampMixin):
@@ -29,6 +32,10 @@ class User(Base, TimestampMixin):
     )
     is_active: Mapped[bool] = mapped_column(Boolean, nullable=False, default=True)
     last_login_at: Mapped[Optional[datetime]] = mapped_column(DateTime, nullable=True)
+
+    employee: Mapped[Optional["Employee"]] = relationship(
+        back_populates="user", uselist=False
+    )
 
     def __repr__(self) -> str:  # pragma: no cover - debugging helper
         return f"<User {self.email} ({self.role})>"

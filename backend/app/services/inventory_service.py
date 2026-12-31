@@ -527,12 +527,23 @@ class InventoryService:
     def transactions(
         self, params: PageParams, **filters
     ) -> Tuple[List[InventoryTransactionDetail], int]:
+        from app.models.user import User
+
         statement = self.repo.build_query(**filters)
         rows, total = self.repo.paginate(statement, params)
         product_map: Dict[int, Product] = {
             product.id: product
             for product in self.product_repo.get_many([row.product_id for row in rows])
         }
+        user_ids = list({row.created_by for row in rows if row.created_by is not None})
+        user_map: Dict[int, User] = {}
+        if user_ids:
+            user_map = {
+                user.id: user
+                for user in self.db.execute(
+                    select(User).where(User.id.in_(user_ids))
+                ).scalars()
+            }
         items = []
         for row in rows:
             detail = InventoryTransactionDetail.model_validate(row)
@@ -540,5 +551,10 @@ class InventoryService:
             if product:
                 detail.product_name = product.name
                 detail.product_sku = product.sku
+            if row.created_by is not None:
+                actor = user_map.get(row.created_by)
+                if actor:
+                    detail.created_by_name = actor.full_name
+                    detail.created_by_role = str(actor.role)
             items.append(detail)
         return items, total

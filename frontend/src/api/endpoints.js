@@ -3,13 +3,18 @@ import api from './client';
 /** Every backend call lives here so components never build URLs themselves. */
 
 export const authApi = {
-  login: (email, password) =>
-    api.post('/auth/login', { email, password }).then((r) => r.data),
+  login: (email, password, role) =>
+    api
+      .post('/auth/login', { email, password, ...(role ? { role } : {}) })
+      .then((r) => r.data),
   register: (payload) => api.post('/auth/register', payload).then((r) => r.data),
   me: () => api.get('/auth/me').then((r) => r.data),
   changePassword: (payload) =>
     api.post('/auth/change-password', payload).then((r) => r.data),
   listUsers: () => api.get('/auth/users').then((r) => r.data),
+  createUser: (payload) => api.post('/auth/users', payload).then((r) => r.data),
+  updateUser: (id, payload) => api.patch(`/auth/users/${id}`, payload).then((r) => r.data),
+  deactivateUser: (id) => api.delete(`/auth/users/${id}`).then((r) => r.data),
 };
 
 export const dashboardApi = {
@@ -46,9 +51,13 @@ export const customerApi = {
 export const employeeApi = {
   list: (params) => api.get('/employees', { params }).then((r) => r.data),
   get: (id) => api.get(`/employees/${id}`).then((r) => r.data),
+  me: () => api.get('/employees/me').then((r) => r.data),
+  myPerformance: () => api.get('/employees/me/performance').then((r) => r.data),
   create: (payload) => api.post('/employees', payload).then((r) => r.data),
   update: (id, payload) => api.put(`/employees/${id}`, payload).then((r) => r.data),
+  deactivate: (id) => api.post(`/employees/${id}/deactivate`).then((r) => r.data),
   remove: (id) => api.delete(`/employees/${id}`).then((r) => r.data),
+  syncAccounts: () => api.post('/employees/sync-accounts').then((r) => r.data),
   roles: () => api.get('/employees/roles').then((r) => r.data),
   performance: (id) => api.get(`/employees/${id}/performance`).then((r) => r.data),
 };
